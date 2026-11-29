@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """owner 2026-11-29 (Sunday question parked from 11/26): MY account, winning 3 ads × Business Owner + News.
-(Webinarkit) STOCKBLOOM | ABO · BO NEWS | 1-2-3 | 1130 — ABO (owner 11/29「一个 ad set 100」: each ad set RM100/day), campaign PAUSED (opened only on owner's word),
-2 ad sets (Business Owner | MY 28+ · News | MY 28+), interests cloned from the MY source ad set of each audience, hard age 28–65,
+owner 11/29「我要 CBO NEWS 1 个, CBO BO 1 个」(+「一个 ad set 100」): TWO CBO campaigns, each RM100/day, PAUSED (opened only on owner's word):
+(Webinarkit) STOCKBLOOM | CBO · BO | 1-1-3 | 1130 › Business Owner | MY 28+ · (Webinarkit) STOCKBLOOM | CBO · NEWS | 1-1-3 | 1130 › News | MY 28+; interests cloned from the MY source ad set of each audience, hard age 28–65,
 Advantage+ audience off; conversion / optimization / attribution / regional fields from BUSINESS OWNER 1017 › Business Owner | MY 28+.
 Each ad set: 用我的方法 · 年纪大 · 决定变少, reusing the creative of the position that sold (same post, same url_tags):
 用我的方法 = BROAD MY 1017 ad 120251456458520329 · 年纪大 = BUSINESS OWNER 1017 ad 120251454702680329 · 决定变少 = NEW VIDEO · News V4 ad 120251840059300329.
@@ -19,10 +19,10 @@ from adbot.settings import REPO_ROOT, load_settings
 CONFIRM = os.environ.get("CONFIRM", "").lower() in ("1", "true", "yes")
 LINK = "https://soochenginvesting.com/webinarkit-register-wed"
 TEMPLATE_SET = "120251454700740329"            # MY BUSINESS OWNER 1017 › Business Owner | MY 28+
-CNAME = "(Webinarkit) STOCKBLOOM | ABO · BO NEWS | 1-2-3 | 1130"
-BUDGET = 10000                                 # per ad set (ABO)
+BUDGET = 10000                                 # per CBO campaign
 SRC_ADS = ["120251456458520329", "120251454702680329", "120251840059300329"]   # 用我的方法 · 年纪大 · 决定变少
-AUDS = [("Business Owner | MY 28+", "120251454700740329"), ("News | MY 28+", "120251840061020329")]
+AUDS = [("Business Owner | MY 28+", "120251454700740329", "(Webinarkit) STOCKBLOOM | CBO · BO | 1-1-3 | 1130"),
+        ("News | MY 28+", "120251840061020329", "(Webinarkit) STOCKBLOOM | CBO · NEWS | 1-1-3 | 1130")]
 KEEP = ("flexible_spec", "exclusions", "excluded_custom_audiences")
 BAD = ("DISAPPROVED", "WITH_ISSUES")
 
@@ -58,7 +58,7 @@ assert "webinarkit" in (ccv.get("name") or "").lower() and not ccv.get("is_archi
 base = {k: bs["targeting"][k] for k in ("geo_locations", "locales") if k in bs["targeting"]}
 print(f"  模板 «{bs['campaign']['name']}» › «{bs['name']}» · 转化 «{ccv['name']}» · geo {base['geo_locations'].get('countries')} · locales {base.get('locales')}")
 targets = {}
-for sname, src_id in AUDS:
+for sname, src_id, _ in AUDS:
     src = g.get_object(src_id, "name,created_time,targeting,campaign{name}")
     st = src["targeting"]
     assert st.get("flexible_spec"), (sname, "no interests")
@@ -69,22 +69,21 @@ for sname, src_id in AUDS:
     print(f"  受众 {sname}: 复制自 «{src['campaign']['name']}» › «{src['name']}» ({src_id}, {src['created_time'][:10]}，原年龄 "
           f"{st.get('age_min')}–{st.get('age_max')}) → 硬锁 28–65 · Advantage+ 关 · 兴趣 {len(ints)}：{', '.join(ints[:8])}{' …' if len(ints) > 8 else ''}")
 existing = {c["name"]: c for c in g._get_all(acct + "/campaigns", {"fields": "name", "limit": "500"})}
-print(f"  ▶ «{CNAME}» · ABO（campaign 不设预算）· PAUSED · 已存在 {CNAME in existing}")
-for sname, _ in AUDS:
-    print(f"      › «{sname}» ACTIVE · RM{BUDGET // 100}/天 · ads: " + " · ".join(n for n, _ in ads))
+for sname, _, cname in AUDS:
+    print(f"  ▶ «{cname}» · CBO RM{BUDGET // 100}/天 · PAUSED · 已存在 {cname in existing}")
+    print(f"      › «{sname}» ACTIVE · ads: " + " · ".join(n for n, _ in ads))
 if not CONFIRM:
     print("BUILD MY BO NEWS DONE (dry-run)")
     raise SystemExit(0)
 
-cid = existing[CNAME]["id"] if CNAME in existing else g.create_campaign(
-    acct, name=CNAME, objective="OUTCOME_SALES", status="PAUSED", special_ad_categories=[], buying_type="AUCTION",
-    is_adset_budget_sharing_enabled=False)["id"]
-time.sleep(4)
-have = {x["name"]: x["id"] for x in g._get_all(cid + "/adsets", {"fields": "name", "limit": "20"})}
-for sname, _ in AUDS:
+for sname, _, cname in AUDS:
+    cid = existing[cname]["id"] if cname in existing else g.create_campaign(
+        acct, name=cname, objective="OUTCOME_SALES", status="PAUSED", special_ad_categories=[], buying_type="AUCTION",
+        daily_budget=BUDGET, bid_strategy="LOWEST_COST_WITHOUT_CAP")["id"]
+    time.sleep(4)
+    have = {x["name"]: x["id"] for x in g._get_all(cid + "/adsets", {"fields": "name", "limit": "20"})}
     sid = have.get(sname) or g.create_adset(
-        acct, name=sname, campaign_id=cid, status="ACTIVE", daily_budget=BUDGET, bid_strategy="LOWEST_COST_WITHOUT_CAP",
-        optimization_goal=bs["optimization_goal"], billing_event=bs["billing_event"],
+        acct, name=sname, campaign_id=cid, status="ACTIVE", optimization_goal=bs["optimization_goal"], billing_event=bs["billing_event"],
         targeting=targets[sname], promoted_object=po, attribution_spec=bs.get("attribution_spec"),
         regional_regulated_categories=bs.get("regional_regulated_categories") or [],
         regional_regulation_identities=bs.get("regional_regulation_identities") or {})["id"]
@@ -94,13 +93,13 @@ for sname, _ in AUDS:
         if nm not in got:
             g.create_ad(acct, name=nm, adset_id=sid, creative={"creative_id": crid}, status="ACTIVE")
             time.sleep(4)
-c = g.get_object(cid, "name,status,effective_status,daily_budget")
-assert c["status"] == "PAUSED", c
-print(f"  ✅ «{c['name']}» · campaign {cid} · {c['status']}/{c['effective_status']} · campaign 预算 {c.get('daily_budget') or '无（ABO）'}")
-for x in g._get_all(cid + "/adsets", {"fields": "name,status,targeting,daily_budget", "limit": "20"}):
-    t = x["targeting"]
-    print(f"      ad set «{x['name']}» · adset {x['id']} · {x['status']} · RM{int(x.get('daily_budget') or 0) // 100}/天 · 年龄 {t.get('age_min')}–{t.get('age_max')} · "
-          f"Advantage+ {(t.get('targeting_automation') or {}).get('advantage_audience')}")
-for a in g._get_all(cid + "/ads", {"fields": "name,status,effective_status,adset{name},creative{effective_object_story_id}", "limit": "30"}):
-    print(f"      › {a['adset']['name']} · {a['name']} · ad {a['id']} · {a['status']}/{a['effective_status']} · post {(a.get('creative') or {}).get('effective_object_story_id')}")
+    c = g.get_object(cid, "name,status,effective_status,daily_budget")
+    assert c["status"] == "PAUSED", c
+    print(f"  ✅ «{c['name']}» · campaign {cid} · {c['status']}/{c['effective_status']} · CBO RM{int(c.get('daily_budget') or 0) // 100}")
+    for x in g._get_all(cid + "/adsets", {"fields": "name,status,targeting", "limit": "20"}):
+        tt = x["targeting"]
+        print(f"      ad set «{x['name']}» · adset {x['id']} · {x['status']} · 年龄 {tt.get('age_min')}–{tt.get('age_max')} · "
+              f"Advantage+ {(tt.get('targeting_automation') or {}).get('advantage_audience')}")
+    for a in g._get_all(cid + "/ads", {"fields": "name,status,effective_status,adset{name},creative{effective_object_story_id}", "limit": "30"}):
+        print(f"      › {a['adset']['name']} · {a['name']} · ad {a['id']} · {a['status']}/{a['effective_status']} · post {(a.get('creative') or {}).get('effective_object_story_id')}")
 print("BUILD MY BO NEWS DONE")
