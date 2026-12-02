@@ -42,9 +42,12 @@ for fid, name in FILES.items():
     print(f"FILE {fid} · {name} · {dur:.1f}s · {v['width']}x{v['height']} · {p.stat().st_size} bytes")
     out = tmp / fid
     out.mkdir(exist_ok=True)
-    subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-vf", f"fps=1/{STEP},scale=320:-2,tile=3x3:padding=4",
-                    "-q:v", "6", str(out / "s%02d.jpg")], check=True)
-    for f in sorted(out.glob("s*.jpg")):
-        print(f"SHEET {fid} {f.stem} {base64.b64encode(f.read_bytes()).decode()}")
+    subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-vf", f"fps=1/{STEP},scale=360:-2,tile=3x2:padding=4",
+                    "-q:v", "7", str(out / "s%02d.jpg")], check=True)
+    for f in sorted(out.glob("s*.jpg")):  # GitHub drops very long log lines → print base64 in 4,000-char chunks
+        b = base64.b64encode(f.read_bytes()).decode()
+        for i in range(0, len(b), 4000):
+            print(f"CHUNK {fid} {f.stem} {i // 4000:04d} {b[i:i + 4000]}", flush=True)
+        print(f"SHEET {fid} {f.stem} {len(b)}", flush=True)
     p.unlink()
 print("FRAMES 1202 DONE (read-only)")
