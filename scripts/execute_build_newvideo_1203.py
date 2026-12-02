@@ -102,9 +102,9 @@ def main() -> None:
                               "custom_event_type": "OTHER"})["id"]}
         r = g.get_object(conv["id"], "name,rule,pixel{id},is_archived")
         print(f"  ✅ 新转化 {conv['id']} «{r['name']}» pixel {(r.get('pixel') or {}).get('id')} · rule {r['rule']}")
-    if conv:
-        po = dict(po, pixel_id=CONV_PIXEL, custom_conversion_id=conv["id"])
-    print(f"  ad set 用的 promoted_object → {po if conv else dict(po, pixel_id=CONV_PIXEL, custom_conversion_id='<新转化 id>')}")
+    # fresh promoted_object — the template's carries pixel_rule = the OLD webinarkit-thankyou rule (dry-run 12/02 23:1x), never copy it
+    po = {"pixel_id": CONV_PIXEL, "custom_event_type": "OTHER", "custom_conversion_id": conv["id"] if conv else "<新转化 id>"}
+    print(f"  ad set 用的 promoted_object → {po}（不带模板的旧 pixel_rule）")
     bt = bs["targeting"]
     base = {k: bt[k] for k in ("geo_locations", "locales") if k in bt}
     target = dict(base, age_min=bt.get("age_min", 25), age_max=65, age_range=[28, 65], targeting_automation={"advantage_audience": 1})
@@ -162,6 +162,8 @@ def main() -> None:
               regional_regulated_categories=bs.get("regional_regulated_categories") or [],
               regional_regulation_identities=bs.get("regional_regulation_identities") or {})["id"]
         time.sleep(5)
+        rpo = g.get_object(a, "promoted_object")["promoted_object"]
+        assert str(rpo.get("custom_conversion_id")) == str(conv["id"]) and "webinarkit" not in json.dumps(rpo).lower(), rpo
         ad = T(g.create_ad, acct, name=sp["ad_name"], adset_id=a, creative={"creative_id": cr[sp["n"]]}, status="ACTIVE")["id"]
         time.sleep(5)
         print(f"  ✅ {an} · adset {a} · ad {ad} «{sp['ad_name']}»")
