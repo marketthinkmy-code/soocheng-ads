@@ -11,8 +11,11 @@ Ads Manager; API = automatic placements).
 Copy + headline are read LIVE from Notion (Video 62–70) and must equal scripts/specs_newvideo_1203.json; videos come from the
 SA-readable 「DEC build · …」 Drive copies whose file ↔ script pairing was verified frame-by-frame (report_video_frames_1202.py).
 Broad: Advantage+ on, age_range [28,65], geo + locales copied from SG BROAD SG 1030 › Broad | SG 28+ (120250144811110521).
-Link https://soochenginvesting.com/webinarkit-register-wed, Webinarkit conversion (promoted_object copied from that ad set,
-asserted to be the Webinarkit custom conversion). url_tags / page / IG from SG ad 120250144813480521 (asserted same link).
+owner 22:4x「先暂停，全部换去 http://soochenginvesting.com/ 下一场换老师直播」→ 范围「只有 9 支新视频」: link https://soochenginvesting.com/
+(→ 12/9 live register page; form redirectUrl https://soochenginvesting.com/thank-you). Conversion = a NEW SG custom conversion
+«LIVE REGISTER (SG) · thank-you» on pixel 1338380974889410 (same pixel + PageView-URL rule shape as «WED WEBINARKIT REGISTER (SG)»
+1614065190214320), created only on CONFIRM if missing; the rest of promoted_object is copied from the template ad set.
+Campaign name drops «(Webinarkit)» (not a Webinarkit funnel). url_tags / page / IG from SG ad 120250144813480521.
 Ban gate on the ad names. Idempotent by name. CONFIRM=true writes; otherwise dry-run (no download, no write)."""
 from __future__ import annotations
 
@@ -29,10 +32,14 @@ from adbot.notion_captions import fetch_captions
 from adbot.settings import REPO_ROOT, load_settings
 
 CONFIRM = os.environ.get("CONFIRM", "").lower() in ("1", "true", "yes")
-LINK = "https://soochenginvesting.com/webinarkit-register-wed"
+LINK = "https://soochenginvesting.com/"                              # owner 12/02 22:4x (http → https, same page)
+OLD_LINK = "https://soochenginvesting.com/webinarkit-register-wed"     # ref ad's link (only url_tags / page / IG are reused)
+CONV_NAME = "LIVE REGISTER (SG) · thank-you"
+CONV_PIXEL = "1338380974889410"                                     # pixel of the current WED WEBINARKIT REGISTER (SG) conversion
+CONV_RULE = {"and": [{"event": {"eq": "PageView"}}, {"or": [{"URL": {"i_contains": "https://soochenginvesting.com/thank-you"}}]}]}
 SPECS = json.load(open(REPO_ROOT / "scripts" / "specs_newvideo_1203.json", encoding="utf-8"))
 CFG = "config.sg.yaml"
-CNAME = "(Webinarkit) [SG] STOCKBLOOM | NEW VIDEO · Broad | 1-9-1 | 1203"
+CNAME = "(LIVE) [SG] STOCKBLOOM | NEW VIDEO · Broad | 1-9-1 | 1203"
 SNAME = "Broad | SG 28+"
 BROAD_SET = "120250144811110521"   # SG BROAD SG | 1-1-5 | 1030 › Broad | SG 28+ (targeting / conversion template)
 REF_AD = "120250144813480521"      # SG BROAD SG › Broad | SG 28+ · 年纪大 (url_tags / page / IG)
@@ -75,16 +82,29 @@ def main() -> None:
     print(f"\n{acct} · 禁跑闸 ✅（9 个 ad 名字都不在 banned_creatives）")
     ref_ad = g.get_object(REF_AD, "name,creative{id,url_tags,object_story_spec}")
     rc = ref_ad["creative"]
-    assert link_of(rc) == LINK, f"ref creative links to {link_of(rc)}"
+    assert link_of(rc) == OLD_LINK, f"ref creative links to {link_of(rc)}"
     url_tags, page, ig = rc.get("url_tags"), rc["object_story_spec"]["page_id"], rc["object_story_spec"].get("instagram_user_id")
-    print(f"  参考素材 ad {REF_AD} «{ref_ad['name']}» → {LINK} · page {page} · ig {ig} · url_tags {url_tags}")
+    print(f"  参考素材 ad {REF_AD} «{ref_ad['name']}»（旧链接 {OLD_LINK}）· 只取 page {page} · ig {ig} · url_tags {url_tags}\n  新广告链接 → {LINK}")
     bs = g.get_object(BROAD_SET, "name,targeting,promoted_object,optimization_goal,billing_event,attribution_spec,"
                                  "regional_regulated_categories,regional_regulation_identities")
     po = bs["promoted_object"]
     cc = g.get_object(po["custom_conversion_id"], "name,rule,is_archived")
     assert "webinarkit" in (cc.get("name") or "").lower() and "webinarkit-thankyou" in (cc.get("rule") or "") and not cc.get("is_archived")
-    print(f"  转化: «{bs['name']}» {BROAD_SET} → pixel {po.get('pixel_id')} · custom conversion {po['custom_conversion_id']} «{cc['name']}» ✅ · "
-          f"opt {bs['optimization_goal']} · regional {bs.get('regional_regulated_categories')}")
+    print(f"  模板转化: «{bs['name']}» {BROAD_SET} → promoted_object {po} «{cc['name']}» · opt {bs['optimization_goal']} · "
+          f"regional {bs.get('regional_regulated_categories')}")
+    convs = {c.get("name"): c for c in T(g._get_all, acct + "/customconversions", {"fields": "id,name,rule,is_archived,pixel{id}", "limit": "200"})}
+    conv = convs.get(CONV_NAME)
+    print(f"  新转化 «{CONV_NAME}»: pixel {CONV_PIXEL} · PageView · URL 含 https://soochenginvesting.com/thank-you · "
+          + (f"已存在 {conv['id']}" if conv else ("会新建" if not CONFIRM else "新建中")))
+    if CONFIRM and not conv:
+        conv = {"id": T(g._request, "POST", acct + "/customconversions",
+                        data={"name": CONV_NAME, "rule": json.dumps(CONV_RULE), "event_source_id": CONV_PIXEL,
+                              "custom_event_type": "OTHER"})["id"]}
+        r = g.get_object(conv["id"], "name,rule,pixel{id},is_archived")
+        print(f"  ✅ 新转化 {conv['id']} «{r['name']}» pixel {(r.get('pixel') or {}).get('id')} · rule {r['rule']}")
+    if conv:
+        po = dict(po, pixel_id=CONV_PIXEL, custom_conversion_id=conv["id"])
+    print(f"  ad set 用的 promoted_object → {po if conv else dict(po, pixel_id=CONV_PIXEL, custom_conversion_id='<新转化 id>')}")
     bt = bs["targeting"]
     base = {k: bt[k] for k in ("geo_locations", "locales") if k in bt}
     target = dict(base, age_min=bt.get("age_min", 25), age_max=65, age_range=[28, 65], targeting_automation={"advantage_audience": 1})
