@@ -21,7 +21,9 @@ meta:
   objective: "OUTCOME_SALES"
   optimization_goal: "OFFSITE_CONVERSIONS"
   conversion_event: "COMPLETE_REGISTRATION"       # the monitor judges only ads optimizing this event
-  custom_conversions: ["1614065190214320"]          # owner 2026-10-16 Webinarkit rebuild: «WED WEBINARKIT REGISTER» on dataset 1338380974889410
+  custom_conversions: ["1614065190214320", "1030018549410749"]   # 1614…: owner 2026-10-16 Webinarkit rebuild «WED WEBINARKIT REGISTER» on dataset 1338380974889410
+                                                   # 1030…: owner 2026-12-02「全部换去 soochenginvesting.com 下一场换老师直播」→ «LIVE REGISTER (SG) · thank-you»
+                                                   #        (same dataset, PageView URL contains https://soochenginvesting.com/thank-you) — the 9 SG new videos 1203
   special_ad_categories: ["FINANCIAL_PRODUCTS_SERVICES"]
 
   lead_destination:

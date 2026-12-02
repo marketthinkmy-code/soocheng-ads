@@ -975,3 +975,40 @@ def test_live_my5_cpa_hold_broad_my_yongwode_through_dec02(monkeypatch):
     assert on_wed["other"].should_pause is True and on_wed["other"].reason == cpa.HARD_STOP
     after = at(dt.datetime(2026, 12, 2, 16, 0))                                   # Thu 12/03 00:00 MYT
     assert after[aid].should_pause is True and after[aid].reason == cpa.HARD_STOP
+
+
+def test_live_sg_config_judges_the_live_register_conversion():
+    """owner 2026-12-02 22:4x「全部换去 http://soochenginvesting.com/ 下一场换老师直播」→「只有 9 支新视频」→「照 dry-run 建」:
+    the 9 SG new videos optimize the NEW custom conversion «LIVE REGISTER (SG) · thank-you» (1030018549410749). The live SG config must
+    list it, or the monitor skips those ads (monitor_cpl.py: unlisted custom conversions are not ours to judge). With it listed,
+    the NEW VIDEO override (RM80) applies on offsite_conversion.custom.1030018549410749; the Webinarkit conversion is still judged."""
+    from adbot.monitor_cpl import OVER_THRESHOLD as _OVER, ZERO_RESULTS as _ZERO
+    from adbot.settings import REPO_ROOT, load_settings
+    live = load_settings(REPO_ROOT / "config" / "config.sg.yaml")
+    new, old = "1030018549410749", "1614065190214320"
+    assert {new, old} <= {str(c) for c in live.meta.custom_conversions}
+    settings = Settings(meta=MetaCfg(conversion_event=live.meta.conversion_event, custom_conversions=live.meta.custom_conversions),
+                        kpi=KpiCfg(cpl_threshold_myr=live.kpi.cpl_threshold_myr, cpl_min_spend_myr=live.kpi.cpl_min_spend_myr,
+                                   zero_lead_spend_myr=live.kpi.zero_lead_spend_myr, cpl_lookback="last_3d",
+                                   pause_zero_lead_after_spend=True, campaign_overrides=live.kpi.campaign_overrides))
+    campaigns = [{"id": "L", "name": "(LIVE) [SG] STOCKBLOOM | NEW VIDEO · Broad | 1-9-1 | 1203", "effective_status": "ACTIVE"},
+                 {"id": "W", "name": "(Webinarkit) [SG] STOCKBLOOM | BROAD SG | 1-1-5 | 1030", "effective_status": "ACTIVE"}]
+
+    def cc_ad(ad_id, cc):
+        return {"id": ad_id, "name": ad_id, "effective_status": "ACTIVE", "created_time": "2026-12-02",
+                "adset": {"promoted_object": {"pixel_id": "1338380974889410", "custom_event_type": "OTHER", "custom_conversion_id": cc}}}
+
+    def ins(spend, regs, cc):
+        return {"spend": str(spend), "actions": [{"action_type": f"offsite_conversion.custom.{cc}", "value": str(regs)}] if regs else []}
+
+    ads = {"L": [cc_ad("zero 81", new), cc_ad("zero 79", new), cc_ad("cpl 40", new), cc_ad("cpl 81", new)],
+           "W": [cc_ad("wk zero 81", old)]}
+    insights = {"zero 81": ins(81, 0, new), "zero 79": ins(79, 0, new), "cpl 40": ins(80, 2, new), "cpl 81": ins(162, 2, new),
+                "wk zero 81": ins(81, 0, old)}
+    by = {d.name: d for d in evaluate_account(_FakeGraph(campaigns, ads, insights), settings)}
+    assert set(by) == {"zero 81", "zero 79", "cpl 40", "cpl 81", "wk zero 81"}       # none skipped
+    assert by["zero 81"].should_pause is True and by["zero 81"].reason == _ZERO       # 0 reg past RM80
+    assert by["zero 79"].should_pause is False                                        # under RM80: not judged yet
+    assert by["cpl 40"].should_pause is False                                         # 2 regs on the new conversion
+    assert by["cpl 81"].should_pause is True and by["cpl 81"].reason == _OVER         # CPL 81 > RM80
+    assert by["wk zero 81"].should_pause is True and by["wk zero 81"].reason == _ZERO # Webinarkit still judged
