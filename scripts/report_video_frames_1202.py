@@ -26,8 +26,9 @@ FILES = {  # copy id -> original editor file name
     "1nHSUJAopY6VeI-4bBspPhDrPgdK8Ygku": "SC SEP Freestyle#.mp4",
 }
 STEP = 3
-if not shutil.which("ffmpeg"):
-    subprocess.run(["sudo", "apt-get", "install", "-y", "-qq", "ffmpeg"], check=True)
+if not shutil.which("ffmpeg"):  # runner's apt index can be stale (404 on 12/02) → refresh, minimal install
+    subprocess.run(["sudo", "apt-get", "update", "-qq"], check=False)
+    subprocess.run(["sudo", "apt-get", "install", "-y", "-qq", "--no-install-recommends", "ffmpeg"], check=True)
 s = load_settings(REPO_ROOT / "config" / "config.sg.yaml")
 d = DriveClient(s.secrets.google_sa_json)
 tmp = Path("/tmp/vf1202")
