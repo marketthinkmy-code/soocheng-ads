@@ -52,7 +52,10 @@ def T(fn, *a, **k):
         try:
             return fn(*a, **k)
         except Exception as e:                                           # noqa: BLE001
-            if "throttled" not in str(e) and "too many calls" not in str(e).lower() and "request limit" not in str(e).lower():
+            m = str(e).lower()
+            if "try again later" in m and i < 5:   # run 46905764702: creative on a just-uploaded video → transient 400
+                print(f"      … Meta「try again later」，等 60s 再试（{i + 1}/5）"); time.sleep(60); continue
+            if "throttled" not in m and "too many calls" not in m and "request limit" not in m:
                 raise
             print(f"      … Meta 限流，等 120s 再试（{i + 1}/10）"); time.sleep(120)
     raise RuntimeError("still throttled after 10 tries")
@@ -130,6 +133,12 @@ def main() -> None:
             cr[sp["n"]] = ex["id"]; print(f"  = {sp['label']} 已有素材 {ex['id']}"); continue
         local = str(d.download_file(sp["drive_build"], Path(f"/tmp/nv1203_{sp['n']}.mp4")))
         vid = T(g.upload_video, acct, local, sp["ad_name"])
+        for _ in range(30):                       # wait for Meta to finish processing the upload (max ~5 min)
+            vs = ((g.get_object(vid, "status").get("status") or {}).get("video_status") or "").lower()
+            if vs == "ready":
+                break
+            time.sleep(10)
+        print(f"    {sp['label']} video {vid} 处理状态 {vs}")
         thumb = g.get_video_thumbnail(vid)
         vd = {"video_id": vid, "message": sp["caption"], "title": sp["headline"],
               "call_to_action": {"type": "LEARN_MORE", "value": {"link": LINK}}}
