@@ -106,8 +106,13 @@ def main() -> None:
         r = g.get_object(conv["id"], "name,rule,pixel{id},is_archived")
         print(f"  ✅ 新转化 {conv['id']} «{r['name']}» pixel {(r.get('pixel') or {}).get('id')} · rule {r['rule']}")
     # fresh promoted_object — the template's carries pixel_rule = the OLD webinarkit-thankyou rule (dry-run 12/02 23:1x), never copy it
-    po = {"pixel_id": CONV_PIXEL, "custom_event_type": "OTHER", "custom_conversion_id": conv["id"] if conv else "<新转化 id>"}
-    print(f"  ad set 用的 promoted_object → {po}（不带模板的旧 pixel_rule）")
+    # run 46906776998: {pixel_id, OTHER, custom_conversion_id} alone → «invalid combination of parameters». The template
+    # (made in Ads Manager) carries pixel_rule too → mirror that shape with the NEW conversion's rule as Meta stores it.
+    rule = g.get_object(conv["id"], "rule")["rule"] if conv else json.dumps(CONV_RULE)
+    po = {"pixel_id": CONV_PIXEL, "custom_event_type": "OTHER", "pixel_rule": rule,
+          "custom_conversion_id": conv["id"] if conv else "<新转化 id>"}
+    assert "thank-you" in rule and "webinarkit" not in rule.lower(), rule
+    print(f"  ad set 用的 promoted_object → {po}")
     bt = bs["targeting"]
     base = {k: bt[k] for k in ("geo_locations", "locales") if k in bt}
     target = dict(base, age_min=bt.get("age_min", 25), age_max=65, age_range=[28, 65], targeting_automation={"advantage_audience": 1})
@@ -124,13 +129,17 @@ def main() -> None:
 
     # ── videos + creatives ──
     d = DriveClient(s.secrets.google_sa_json)
-    all_cr = {c.get("name"): c for c in T(g._get_all, acct + "/adcreatives", {"fields": "id,name,object_story_spec", "limit": "3000"})}
+    all_cr = T(g._get_all, acct + "/adcreatives", {"fields": "id,name,object_story_spec", "limit": "500"})
     cr = {}
     for sp in SPECS:
-        ex = all_cr.get(sp["ad_name"])
-        vd0 = ((ex or {}).get("object_story_spec") or {}).get("video_data") or {}
-        if ex and link_of(ex) == LINK and vd0.get("message") == sp["caption"] and vd0.get("title") == sp["headline"]:
-            cr[sp["n"]] = ex["id"]; print(f"  = {sp['label']} 已有素材 {ex['id']}"); continue
+        # Meta suffixes API-created creative names with « YYYY-MM-DD-<hash>» (runs 46905764702 / 46906776998) → match by
+        # name prefix + byte-identical copy / headline / link; newest (largest id) wins
+        same = [c for c in all_cr if (c.get("name") or "").startswith(sp["ad_name"]) and link_of(c) == LINK
+                and ((c.get("object_story_spec") or {}).get("video_data") or {}).get("message") == sp["caption"]
+                and ((c.get("object_story_spec") or {}).get("video_data") or {}).get("title") == sp["headline"]]
+        if same:
+            ex = max(same, key=lambda c: int(c["id"]))
+            cr[sp["n"]] = ex["id"]; print(f"  = {sp['label']} 已有素材 {ex['id']}（文案/标题/链接与审批版一致；同名共 {len(same)} 个）"); continue
         local = str(d.download_file(sp["drive_build"], Path(f"/tmp/nv1203_{sp['n']}.mp4")))
         vid = T(g.upload_video, acct, local, sp["ad_name"])
         for _ in range(30):                       # wait for Meta to finish processing the upload (max ~5 min)
