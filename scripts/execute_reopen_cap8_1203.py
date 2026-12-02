@@ -50,13 +50,15 @@ if CONFIRM:
 s_my = load_settings(REPO_ROOT / "config" / "config.my5.yaml")
 cap = s_my.spend_cap
 print(f"spend_cap 设定：start {cap.start} · end {cap.end} · cap RM{cap.cap_myr:,.0f} / 缓冲 RM{cap.buffer_myr:,.0f}")
-st = spend_cap_status(graph_client(s_my), s_my, max(now, NOT_BEFORE))
+st = spend_cap_status(graph_client(s_my), s_my, now)  # Meta refuses a future time_range → only query once the window is open
 if st:
     total, line = st
     print(f"周期花费 RM{total:,.2f} / 关停线 RM{line:,.0f}")
     assert total < line, "spend cap already reached — monitor would re-pause; refusing"
+elif now < NOT_BEFORE:
+    print(f"（dry-run 在 {NOT_BEFORE:%m-%d %H:%M} 之前：上限窗口还没开，正式执行时会查周期花费）")
 else:
-    print(f"⚠️ {max(now, NOT_BEFORE):%m-%d %H:%M} 时没有任何上限窗口在生效（新一期上限还没设）→ 开了之后没有花费上限，只有 CPL / CPA 规则")
+    print(f"⚠️ {now:%m-%d %H:%M} 时没有任何上限窗口在生效 → 开了之后没有花费上限，只有 CPL / CPA 规则")
 
 
 def bad(a, s) -> bool:
