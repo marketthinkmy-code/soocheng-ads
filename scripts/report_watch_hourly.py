@@ -18,7 +18,20 @@ from adbot.settings import REPO_ROOT, load_settings
 
 NOW = dt.datetime.utcnow() + dt.timedelta(hours=8)
 TODAY = NOW.date()
-ACCTS = (("MY", "config.my5.yaml", "1048291251556714"), ("SG", "config.sg.yaml", "1614065190214320"))
+# (label, config, old Webinarkit custom conversion, LIVE /thank-you custom conversion) — 12/03 funnel moved to soochenginvesting.com:
+# (LIVE) campaigns optimise the /thank-you custom conversion, the old 1008/1012 campaigns the pixel CompleteRegistration standard event.
+ACCTS = (("MY", "config.my5.yaml", "1048291251556714", "1743307477365180"), ("SG", "config.sg.yaml", "1614065190214320", "1030018549410749"))
+NO_AN_CAMPAIGNS = {"120252220777470329"}   # owner 12/03 「只拿掉 MY 新视频 9 组」的 AN — AN spend there = removal not done / leaked
+
+
+def reg_token(camp: str, cc_old: str, cc_new: str) -> str:
+    """The one action bucket that is this ad's 报名 (by campaign family, same buckets the monitor reads)."""
+    c = (camp or "").lower()
+    if c.startswith("(live)"):
+        return f"offsite_conversion.custom.{cc_new}"
+    if c.startswith("(webinarkit)"):
+        return f"offsite_conversion.custom.{cc_old}"
+    return "offsite_conversion.fb_pixel_complete_registration"
 LIVE = '["ACTIVE","IN_PROCESS","PENDING_REVIEW"]'
 f = lambda r, k: float(r.get(k) or 0)
 tr = lambda a, b: json.dumps({"since": a.isoformat(), "until": b.isoformat()})
@@ -45,7 +58,7 @@ for row in rows:
     camp = cpa.norm(cell(row, rc))
     if rn >= 0 and rx >= 0 and cpa.is_bot_registration(cell(row, rn), cell(row, rx)):
         reg_today["bots"] += 1
-    elif camp.startswith("(webinarkit)"):
+    elif "stockbloom" in camp:   # (LIVE) / old 1008·1012 / (Webinarkit) — all this account family's ads
         reg_today["SG" if "[sg]" in camp else "MY"] += 1
     else:
         reg_today["other"] += 1
@@ -53,40 +66,43 @@ if reg_today["bots"]:
     alerts.append(f"报名表今天出现 {reg_today['bots']} 笔机器人报名（S1）")
 
 day_budget = {}
-for lab, cfg, cc in ACCTS:
+for lab, cfg, cc, cc_new in ACCTS:
     s = load_settings(REPO_ROOT / "config" / cfg)
     g = graph_client(s)
     acct = s.meta.account_path
-    tok = f"offsite_conversion.custom.{cc}"
+    tok = lambda r: reg_token(r.get("campaign_name"), cc, cc_new)
     print(f"\n################ {lab}")
     # A. funnel
     def plat(a, b):
         t = defaultdict(lambda: [0.0, 0.0, 0.0])
-        for r in g._get_all(acct + "/insights", {"fields": "spend,actions", "level": "account", "breakdowns": "publisher_platform",
-                                                "limit": "50", "time_range": tr(a, b)}):
+        for r in g._get_all(acct + "/insights", {"fields": "campaign_id,campaign_name,spend,actions", "level": "ad", "breakdowns": "publisher_platform",
+                                                "limit": "500", "time_range": tr(a, b)}):
             p = r["publisher_platform"]
-            t[p][0] += f(r, "spend"); t[p][1] += extract_results(r.get("actions"), "landing_page_view"); t[p][2] += extract_results(r.get("actions"), tok)
+            t[p][0] += f(r, "spend"); t[p][1] += extract_results(r.get("actions"), "landing_page_view"); t[p][2] += extract_results(r.get("actions"), tok(r))
+            if p == "audience_network" and r.get("campaign_id") in NO_AN_CAMPAIGNS:
+                t["_an_noan"][0] += f(r, "spend")
         return t
     rate = {}
     for name, a in (("周四起", START), ("今天", TODAY)):
         t = plat(a, TODAY)
+        an_noan = t.pop("_an_noan", [0, 0, 0])[0]
         sp = sum(v[0] for v in t.values()); rg = sum(v[2] for v in t.values())
         lpv_x = sum(v[1] for k, v in t.items() if k != "audience_network"); rg_x = sum(v[2] for k, v in t.items() if k != "audience_network")
         an = t.get("audience_network", [0, 0, 0])
         rate[name] = (lpv_x, rg_x)
         print(f"A {name}: RM{sp:,.0f} / {rg:.0f} 报名" + (f" · CPL {sp / rg:.0f}" if rg else "") +
               f" · 无 AN 落地页→报名 {rg_x / lpv_x * 100 if lpv_x else 0:.1f}%（{lpv_x:.0f} LPV）· AN RM{an[0]:.0f}")
-        # owner removed AN from every live ad set on 11/20 (00:05–00:11 and 12:02–12:04) — 11/20 itself still holds the morning's AN spend
-        if name == "今天" and an[0] >= 5 and TODAY > dt.date(2026, 11, 20):
-            alerts.append(f"{lab} 今天 Audience Network 还在花钱 RM{an[0]:.0f}（你已拿掉 AN 的 ad set 不该再花）")
+        # 12/03: owner keeps AN on every ad set except MY NEW VIDEO · News 1203 (「只拿掉 MY 新视频 9 组」)
+        if name == "今天" and an_noan >= 3:
+            alerts.append(f"{lab} MY 新视频 1203 今天 Audience Network 花了 RM{an_noan:.0f}（你说要拿掉 AN 的 9 组）")
     (lw, rw), (lt, rt) = rate["周四起"], rate["今天"]
     if lt >= 20 and lw and rw and (rt / lt) < 0.5 * (rw / lw):
         alerts.append(f"{lab} 今天落地页→报名 {rt / lt * 100:.1f}%（{lt:.0f} LPV→{rt:.0f}），不到周四起 {rw / lw * 100:.1f}% 的一半")
     hrs = defaultdict(lambda: [0.0, 0.0])
-    for r in g._get_all(acct + "/insights", {"fields": "spend,actions", "level": "account", "limit": "100", "time_range": tr(TODAY, TODAY),
+    for r in g._get_all(acct + "/insights", {"fields": "campaign_name,spend,actions", "level": "ad", "limit": "500", "time_range": tr(TODAY, TODAY),
                                              "breakdowns": "hourly_stats_aggregated_by_advertiser_time_zone"}):
         h = int(r["hourly_stats_aggregated_by_advertiser_time_zone"][:2])
-        hrs[h][0] += f(r, "spend"); hrs[h][1] += extract_results(r.get("actions"), tok)
+        hrs[h][0] += f(r, "spend"); hrs[h][1] += extract_results(r.get("actions"), tok(r))
     last3 = [hrs[h] for h in range(max(0, NOW.hour - 3), NOW.hour)]
     sp3, rg3 = sum(x[0] for x in last3), sum(x[1] for x in last3)
     print(f"A 最近 3 个整点小时：RM{sp3:.0f} / {rg3:.0f} 报名")
@@ -103,8 +119,8 @@ for lab, cfg, cc in ACCTS:
     for a in live:
         cb = int(a["campaign"].get("daily_budget") or 0) // 100
         carriers[("c", a["campaign"]["id"]) if cb else ("s", a["adset"]["id"])] = cb or int(a["adset"].get("daily_budget") or 0) // 100
-        if not a["campaign"]["name"].lower().startswith("(webinarkit)"):
-            alerts.append(f"{lab} 在投放但不是 (Webinarkit)：{a['campaign']['name']} › {a['adset']['name']} · {a['name']} · ad {a['id']}")
+        if a["campaign"]["name"].lower().startswith("(webinarkit)"):   # 12/02 22:4x owner: funnel moved off Webinarkit
+            alerts.append(f"{lab} 在投放的是旧 (Webinarkit) 链接 campaign：{a['campaign']['name']} › {a['adset']['name']} · {a['name']} · ad {a['id']}")
     day_budget[lab] = sum(carriers.values())
     kpi = s.kpi
     decs = [d for d in evaluate_account(g, s) if d.ad_id in live_ids]
@@ -149,7 +165,7 @@ for lab, cfg, cc in ACCTS:
             alerts.append(f"{lab} {t} 有重大修改、学习期重置：{x['campaign']['name'].replace('(Webinarkit) ', '')} › {x['name']} · adset {x['id']}")
 
 # F. budget + cap
-print(f"\nE 报名表今天：MY 广告 {reg_today['MY']} · SG 广告 {reg_today['SG']} · 其它 {reg_today['other']} · 机器人 {reg_today['bots']}")
+print(f"\nE 报名表今天：MY 广告（带 STOCKBLOOM UTM） {reg_today['MY']} · SG 广告 {reg_today['SG']} · 其它 {reg_today['other']} · 机器人 {reg_today['bots']}")
 day = sum(day_budget.values())
 stc = spend_cap_status(graph_client(s_my), s_my, NOW)
 if stc:
