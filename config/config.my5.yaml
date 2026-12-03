@@ -15,7 +15,8 @@ meta:
   objective: "OUTCOME_SALES"              # matches your live "Sales" / BROAD META ANDRO template
   optimization_goal: "OFFSITE_CONVERSIONS"   # "Maximize number of conversions"
   conversion_event: "COMPLETE_REGISTRATION"  # Ads Manager "Complete registration" (custom_event_type)
-  custom_conversions: ["1048291251556714"]          # owner 2026-10-16 Webinarkit rebuild: «WED WEBINARKIT REGISTER» on dataset 1338380974889410
+  custom_conversions: ["1048291251556714", "1743307477365180"]   # 1048…: owner 2026-10-16 Webinarkit rebuild «WED WEBINARKIT REGISTER» on dataset 1338380974889410
+                                                    # 1743…: owner 2026-12-03 «LIVE REGISTER (MY) · thank-you» (soochenginvesting.com/thank-you) — (LIVE) NEW VIDEO · News 1203
   special_ad_categories: ["FINANCIAL_PRODUCTS_SERVICES"]   # declared per owner 2026-06-23 (financial vertical, MY); NOTE: forces broad targeting
                                          #   for trading/investment ads, which forces broad targeting
 
