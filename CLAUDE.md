@@ -705,7 +705,7 @@ GitHub 自带的 `schedule` 实测只有 3–10 小时跑一次（cron 写 20 �
 「adbot monitor SG」→ `adbot-monitor-sg.yml`，body `{"ref":"main"}`，dry_run 默认 false = 正式执行），GitHub schedule 留作备份。
 用 owner 的 fine-grained token（只开 soocheng-ads · Actions read/write）—— **2026-12-03 到期，到期前要换**（11/30 已排提醒）。
 验证：两条 workflow 的 run list 里应每 20 分钟出现一次 `workflow_dispatch`。
-**12/03 实测：最后一次 cron 触发 = 11:40 MYT（03:40Z），12:00 / 12:20 / 12:40 都没有 → token 很可能当天到期（推测，cron-job.org 那边看不到）。owner「教我怎么换 token」→ 已给步骤（GitHub 重新产生 fine-grained token：只开 soocheng-ads · Actions 读写 → cron-job.org 两个任务的 Authorization 换新值 → Test run）。换好后确认 run list 恢复每 20 分钟。** **13:1x owner「换好了」→ 13:19 两条 Test run（MY 47041756578 / SG 47041732262）+ 13:20 两条（MY 47041886415 / SG 47041884369）都是正式执行、success、0 支关；周期花费 RM266.63。13:40 那轮出现即确认恢复每 20 分钟。**
+**12/03 实测：最后一次 cron 触发 = 11:40 MYT（03:40Z），12:00 / 12:20 / 12:40 都没有 → token 很可能当天到期（推测，cron-job.org 那边看不到）。owner「教我怎么换 token」→ 已给步骤（GitHub 重新产生 fine-grained token：只开 soocheng-ads · Actions 读写 → cron-job.org 两个任务的 Authorization 换新值 → Test run）。换好后确认 run list 恢复每 20 分钟。** **13:1x owner「换好了」→ 13:19 两条 Test run（MY 47041756578 / SG 47041732262）+ 13:20 两条（MY 47041886415 / SG 47041884369）都是正式执行、success、0 支关；周期花费 RM266.63。13:40（05:40:18Z）两条 cron 触发如期出现 = 已恢复每 20 分钟。**
 
 ## 账户现况（2026-10-08）
 
