@@ -1012,3 +1012,48 @@ def test_live_sg_config_judges_the_live_register_conversion():
     assert by["cpl 40"].should_pause is False                                         # 2 regs on the new conversion
     assert by["cpl 81"].should_pause is True and by["cpl 81"].reason == _OVER         # CPL 81 > RM80
     assert by["wk zero 81"].should_pause is True and by["wk zero 81"].reason == _ZERO # Webinarkit still judged
+
+
+def test_live_my5_config_judges_the_live_register_conversion():
+    """owner 2026-12-03「建新广告在 MY」→「News | MY 28+」→「SG 那 9 支新视频」→「9 组各 RM50」: the MY build
+    (LIVE) STOCKBLOOM | NEW VIDEO · News | 1-9-1 | 1203 optimizes the NEW MY custom conversion «LIVE REGISTER (MY) · thank-you»
+    (1743307477365180). The live MY 5.0 config must list it, or the monitor skips those ads. With it listed, the NEW VIDEO override
+    (RM80) applies on offsite_conversion.custom.1743307477365180; the Webinarkit conversion and the standard CompleteRegistration
+    event (the old 1008 / 1012 campaigns WK reopened 12/03) are still judged at the MY general line."""
+    from adbot.monitor_cpl import OVER_THRESHOLD as _OVER, ZERO_RESULTS as _ZERO
+    from adbot.settings import REPO_ROOT, load_settings
+    live = load_settings(REPO_ROOT / "config" / "config.my5.yaml")
+    new, old = "1743307477365180", "1048291251556714"
+    assert {new, old} <= {str(c) for c in live.meta.custom_conversions}
+    settings = Settings(meta=MetaCfg(conversion_event=live.meta.conversion_event, custom_conversions=live.meta.custom_conversions),
+                        kpi=KpiCfg(cpl_threshold_myr=live.kpi.cpl_threshold_myr, cpl_min_spend_myr=live.kpi.cpl_min_spend_myr,
+                                   zero_lead_spend_myr=live.kpi.zero_lead_spend_myr, cpl_lookback="last_3d",
+                                   pause_zero_lead_after_spend=True, campaign_overrides=live.kpi.campaign_overrides))
+    campaigns = [{"id": "L", "name": "(LIVE) STOCKBLOOM | NEW VIDEO · News | 1-9-1 | 1203", "effective_status": "ACTIVE"},
+                 {"id": "W", "name": "(Webinarkit) STOCKBLOOM | BROAD MY | 1-1-5 | 1017", "effective_status": "ACTIVE"},
+                 {"id": "O", "name": "STOCKBLOOM | BROAD MY 30+ | 1-1-5 | 1008", "effective_status": "ACTIVE"}]
+
+    def cc_ad(ad_id, cc):
+        return {"id": ad_id, "name": ad_id, "effective_status": "ACTIVE", "created_time": "2026-12-03",
+                "adset": {"promoted_object": {"pixel_id": "1338380974889410", "custom_event_type": "OTHER", "custom_conversion_id": cc}}}
+
+    def std_ad(ad_id):
+        return {"id": ad_id, "name": ad_id, "effective_status": "ACTIVE", "created_time": "2026-10-08",
+                "adset": {"promoted_object": {"pixel_id": "2602956993413536", "custom_event_type": "COMPLETE_REGISTRATION"}}}
+
+    def ins(spend, regs, token):
+        return {"spend": str(spend), "actions": [{"action_type": token, "value": str(regs)}] if regs else []}
+
+    ads = {"L": [cc_ad("zero 81", new), cc_ad("zero 79", new), cc_ad("cpl 40", new), cc_ad("cpl 81", new)],
+           "W": [cc_ad("wk zero 81", old)], "O": [std_ad("std zero 81")]}
+    t_new, t_old = f"offsite_conversion.custom.{new}", f"offsite_conversion.custom.{old}"
+    insights = {"zero 81": ins(81, 0, t_new), "zero 79": ins(79, 0, t_new), "cpl 40": ins(80, 2, t_new), "cpl 81": ins(162, 2, t_new),
+                "wk zero 81": ins(81, 0, t_old), "std zero 81": ins(81, 0, "offsite_conversion.fb_pixel_complete_registration")}
+    by = {d.name: d for d in evaluate_account(_FakeGraph(campaigns, ads, insights), settings)}
+    assert set(by) == {"zero 81", "zero 79", "cpl 40", "cpl 81", "wk zero 81", "std zero 81"}   # none skipped
+    assert by["zero 81"].should_pause is True and by["zero 81"].reason == _ZERO       # 0 reg past RM80
+    assert by["zero 79"].should_pause is False                                        # under RM80: not judged yet
+    assert by["cpl 40"].should_pause is False                                         # 2 regs on the new conversion
+    assert by["cpl 81"].should_pause is True and by["cpl 81"].reason == _OVER         # CPL 81 > RM80
+    assert by["wk zero 81"].should_pause is True and by["wk zero 81"].reason == _ZERO # Webinarkit still judged
+    assert by["std zero 81"].should_pause is True and by["std zero 81"].reason == _ZERO   # standard CompleteRegistration still judged
