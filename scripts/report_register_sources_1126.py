@@ -16,9 +16,14 @@ print("Register 栏位:", [c for c in h if c and not any(x in c.lower() for x in
 c = Counter()
 for r in reg[hi + 1:]:
     d = dict(zip(h, r))
-    day = (d.get("Created date") or "")[:10]
-    if day < "2026-11-25":
+    raw = (d.get("Created date") or "").strip().split(" ")[0]
+    try:  # Register uses d/m/yyyy; a plain string compare drops 1/12, 2/12 …
+        dd, mm, yy = (int(x) for x in raw.split("/")[:3])
+    except ValueError:
         continue
+    if (yy, mm, dd) < (2026, 11, 25):
+        continue
+    day = f"{yy}-{mm:02d}-{dd:02d}"
     u = (d.get("UTM Campaign") or "").strip().lower()
     k = "空白" if not u else ("Webinarkit" if "webinarkit" in u else "旧 campaign")
     c[(day, (d.get("Source") or "").strip(), k)] += 1
