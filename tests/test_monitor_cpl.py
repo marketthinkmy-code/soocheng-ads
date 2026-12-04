@@ -1057,3 +1057,42 @@ def test_live_my5_config_judges_the_live_register_conversion():
     assert by["cpl 81"].should_pause is True and by["cpl 81"].reason == _OVER         # CPL 81 > RM80
     assert by["wk zero 81"].should_pause is True and by["wk zero 81"].reason == _ZERO # Webinarkit still judged
     assert by["std zero 81"].should_pause is True and by["std zero 81"].reason == _ZERO   # standard CompleteRegistration still judged
+
+
+def test_live_my5_new_video_on_standard_complete_registration_uses_rm80():
+    """owner 2026-12-04「live 那个建错 pixel… 你看我原本的」「我要 Website completed registration」: the MY rebuild
+    (LIVE) STOCKBLOOM | NEW VIDEO · News | 1-9-1 | 1204 optimizes pixel 2602956993413536 COMPLETE_REGISTRATION (standard event),
+    the same as the owner's original 1008 / 1012 campaigns. With the live MY 5.0 config the monitor judges those ads on
+    offsite_conversion.fb_pixel_complete_registration with the NEW VIDEO override (RM80), while an old 1008 ad on the same
+    event stays on the MY general line (RM60)."""
+    from adbot.monitor_cpl import OVER_THRESHOLD as _OVER, ZERO_RESULTS as _ZERO
+    from adbot.settings import REPO_ROOT, load_settings
+    live = load_settings(REPO_ROOT / "config" / "config.my5.yaml")
+    assert live.meta.conversion_event.upper() == "COMPLETE_REGISTRATION"
+    settings = Settings(meta=MetaCfg(conversion_event=live.meta.conversion_event, custom_conversions=live.meta.custom_conversions),
+                        kpi=KpiCfg(cpl_threshold_myr=live.kpi.cpl_threshold_myr, cpl_min_spend_myr=live.kpi.cpl_min_spend_myr,
+                                   zero_lead_spend_myr=live.kpi.zero_lead_spend_myr, cpl_lookback="last_3d",
+                                   pause_zero_lead_after_spend=True, campaign_overrides=live.kpi.campaign_overrides))
+    campaigns = [{"id": "N", "name": "(LIVE) STOCKBLOOM | NEW VIDEO · News | 1-9-1 | 1204", "effective_status": "ACTIVE"},
+                 {"id": "O", "name": "STOCKBLOOM | BROAD MY 30+ | 1-1-5 | 1008", "effective_status": "ACTIVE"}]
+
+    def std_ad(ad_id, created):
+        return {"id": ad_id, "name": ad_id, "effective_status": "ACTIVE", "created_time": created,
+                "adset": {"promoted_object": {"pixel_id": "2602956993413536", "custom_event_type": "COMPLETE_REGISTRATION"}}}
+
+    tok = "offsite_conversion.fb_pixel_complete_registration"
+
+    def ins(spend, regs):
+        return {"spend": str(spend), "actions": [{"action_type": tok, "value": str(regs)}] if regs else []}
+
+    ads = {"N": [std_ad(x, "2026-12-04") for x in ("nv zero 79", "nv zero 81", "nv cpl 40", "nv cpl 81")],
+           "O": [std_ad("old zero 61", "2026-10-08")]}
+    insights = {"nv zero 79": ins(79, 0), "nv zero 81": ins(81, 0), "nv cpl 40": ins(80, 2), "nv cpl 81": ins(162, 2),
+                "old zero 61": ins(61, 0)}
+    by = {d.name: d for d in evaluate_account(_FakeGraph(campaigns, ads, insights), settings)}
+    assert set(by) == set(insights)                                                       # none skipped
+    assert by["nv zero 79"].should_pause is False                                          # under RM80: not judged yet
+    assert by["nv zero 81"].should_pause is True and by["nv zero 81"].reason == _ZERO     # 0 reg past RM80
+    assert by["nv cpl 40"].should_pause is False                                           # CPL 40 ≤ 80
+    assert by["nv cpl 81"].should_pause is True and by["nv cpl 81"].reason == _OVER       # CPL 81 > 80
+    assert by["old zero 61"].should_pause is True and by["old zero 61"].reason == _ZERO   # old 1008 ad: MY line RM60
