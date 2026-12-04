@@ -18,6 +18,7 @@ from adbot.settings import REPO_ROOT, load_settings
 
 NOW = dt.datetime.utcnow() + dt.timedelta(hours=8)
 TODAY = NOW.date()
+LIVE_CYCLES_END = dt.datetime(2026, 12, 16, 15, 0)   # 12/09 + 12/16 are teacher lives; 12/23 is a Webinarkit replay (owner 12/04)
 # (label, config, old Webinarkit custom conversion, LIVE /thank-you custom conversion) — 12/03 funnel moved to soochenginvesting.com:
 # (LIVE) campaigns optimise the /thank-you custom conversion, the old 1008/1012 campaigns the pixel CompleteRegistration standard event.
 ACCTS = (("MY", "config.my5.yaml", "1048291251556714", "1743307477365180"), ("SG", "config.sg.yaml", "1614065190214320", "1030018549410749"))
@@ -122,8 +123,9 @@ for lab, cfg, cc, cc_new in ACCTS:
     for a in live:
         cb = int(a["campaign"].get("daily_budget") or 0) // 100
         carriers[("c", a["campaign"]["id"]) if cb else ("s", a["adset"]["id"])] = cb or int(a["adset"].get("daily_budget") or 0) // 100
-        if a["campaign"]["name"].lower().startswith("(webinarkit)"):   # 12/02 22:4x owner: funnel moved off Webinarkit
-            alerts.append(f"{lab} 在投放的是旧 (Webinarkit) 链接 campaign：{a['campaign']['name']} › {a['adset']['name']} · {a['name']} · ad {a['id']}")
+        # owner 12/04: teacher-live cycles (12/09, 12/16) = STOCKBLOOM-named campaigns; recorded webinar (12/23) = (Webinarkit)
+        if NOW < LIVE_CYCLES_END and a["campaign"]["name"].lower().startswith("(webinarkit)"):
+            alerts.append(f"{lab} 直播周期在投放 (Webinarkit)（录播）campaign：{a['campaign']['name']} › {a['adset']['name']} · {a['name']} · ad {a['id']}")
     day_budget[lab] = sum(carriers.values())
     kpi = s.kpi
     decs = [d for d in evaluate_account(g, s) if d.ad_id in live_ids]
