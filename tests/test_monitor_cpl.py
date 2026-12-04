@@ -1096,3 +1096,33 @@ def test_live_my5_new_video_on_standard_complete_registration_uses_rm80():
     assert by["nv cpl 40"].should_pause is False                                           # CPL 40 ≤ 80
     assert by["nv cpl 81"].should_pause is True and by["nv cpl 81"].reason == _OVER       # CPL 81 > 80
     assert by["old zero 61"].should_pause is True and by["old zero 61"].reason == _ZERO   # old 1008 ad: MY line RM60
+
+
+def test_live_sg_new_video_on_standard_complete_registration_uses_rm80():
+    """owner 2026-12-04「MY SG 的全部都要重新建」: the SG rebuild (LIVE) [SG] STOCKBLOOM | NEW VIDEO · Broad | 1-9-1 | 1204 optimizes
+    pixel 2602956993413536 COMPLETE_REGISTRATION like the owner's original ANDRO POOL 30+ 0922. With the live SG config the monitor
+    judges those ads on offsite_conversion.fb_pixel_complete_registration at RM80 (NEW VIDEO override)."""
+    from adbot.monitor_cpl import OVER_THRESHOLD as _OVER, ZERO_RESULTS as _ZERO
+    from adbot.settings import REPO_ROOT, load_settings
+    live = load_settings(REPO_ROOT / "config" / "config.sg.yaml")
+    assert live.meta.conversion_event.upper() == "COMPLETE_REGISTRATION"
+    settings = Settings(meta=MetaCfg(conversion_event=live.meta.conversion_event, custom_conversions=live.meta.custom_conversions),
+                        kpi=KpiCfg(cpl_threshold_myr=live.kpi.cpl_threshold_myr, cpl_min_spend_myr=live.kpi.cpl_min_spend_myr,
+                                   zero_lead_spend_myr=live.kpi.zero_lead_spend_myr, cpl_lookback="last_3d",
+                                   pause_zero_lead_after_spend=True, campaign_overrides=live.kpi.campaign_overrides))
+    campaigns = [{"id": "N", "name": "(LIVE) [SG] STOCKBLOOM | NEW VIDEO · Broad | 1-9-1 | 1204", "effective_status": "ACTIVE"}]
+    po = {"pixel_id": "2602956993413536", "custom_event_type": "COMPLETE_REGISTRATION"}
+    ads = {"N": [{"id": x, "name": x, "effective_status": "ACTIVE", "created_time": "2026-12-04", "adset": {"promoted_object": po}}
+                 for x in ("zero 79", "zero 81", "cpl 40", "cpl 81")]}
+    tok = "offsite_conversion.fb_pixel_complete_registration"
+
+    def ins(spend, regs):
+        return {"spend": str(spend), "actions": [{"action_type": tok, "value": str(regs)}] if regs else []}
+
+    insights = {"zero 79": ins(79, 0), "zero 81": ins(81, 0), "cpl 40": ins(80, 2), "cpl 81": ins(162, 2)}
+    by = {d.name: d for d in evaluate_account(_FakeGraph(campaigns, ads, insights), settings)}
+    assert set(by) == set(insights)
+    assert by["zero 79"].should_pause is False
+    assert by["zero 81"].should_pause is True and by["zero 81"].reason == _ZERO
+    assert by["cpl 40"].should_pause is False
+    assert by["cpl 81"].should_pause is True and by["cpl 81"].reason == _OVER
