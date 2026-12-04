@@ -21,15 +21,18 @@ TODAY = NOW.date()
 # (label, config, old Webinarkit custom conversion, LIVE /thank-you custom conversion) — 12/03 funnel moved to soochenginvesting.com:
 # (LIVE) campaigns optimise the /thank-you custom conversion, the old 1008/1012 campaigns the pixel CompleteRegistration standard event.
 ACCTS = (("MY", "config.my5.yaml", "1048291251556714", "1743307477365180"), ("SG", "config.sg.yaml", "1614065190214320", "1030018549410749"))
-NO_AN_CAMPAIGNS = {"120252220777470329"}   # owner 12/03 「只拿掉 MY 新视频 9 组」的 AN — AN spend there = removal not done / leaked
+# owner 12/04 removed AN on both NEW VIDEO 1204 rebuilds (MY News + SG Broad) — AN spend there = removal not done / leaked
+NO_AN_CAMPAIGNS = {"120252236198990329", "120250930263150521"}
+# only the two (closed) wrong-pixel 1203 campaigns optimised a /thank-you custom conversion; the 1204 rebuilds and the old
+# 1008/1012 campaigns use pixel 2602956993413536 COMPLETE_REGISTRATION (owner 12/04「我要 Website completed registration」)
+LIVE_CC_BY_CAMPAIGN = {"120252220777470329": "1743307477365180", "120250907821230521": "1030018549410749"}
 
 
-def reg_token(camp: str, cc_old: str, cc_new: str) -> str:
-    """The one action bucket that is this ad's 报名 (by campaign family, same buckets the monitor reads)."""
-    c = (camp or "").lower()
-    if c.startswith("(live)"):
-        return f"offsite_conversion.custom.{cc_new}"
-    if c.startswith("(webinarkit)"):
+def reg_token(camp_id: str, camp: str, cc_old: str) -> str:
+    """The one action bucket that is this ad's 报名 (same buckets the monitor reads)."""
+    if str(camp_id or "") in LIVE_CC_BY_CAMPAIGN:
+        return f"offsite_conversion.custom.{LIVE_CC_BY_CAMPAIGN[str(camp_id)]}"
+    if (camp or "").lower().startswith("(webinarkit)"):
         return f"offsite_conversion.custom.{cc_old}"
     return "offsite_conversion.fb_pixel_complete_registration"
 LIVE = '["ACTIVE","IN_PROCESS","PENDING_REVIEW"]'
@@ -70,7 +73,7 @@ for lab, cfg, cc, cc_new in ACCTS:
     s = load_settings(REPO_ROOT / "config" / cfg)
     g = graph_client(s)
     acct = s.meta.account_path
-    tok = lambda r: reg_token(r.get("campaign_name"), cc, cc_new)
+    tok = lambda r: reg_token(r.get("campaign_id"), r.get("campaign_name"), cc)
     print(f"\n################ {lab}")
     # A. funnel
     def plat(a, b):
@@ -94,12 +97,12 @@ for lab, cfg, cc, cc_new in ACCTS:
               f" · 无 AN 落地页→报名 {rg_x / lpv_x * 100 if lpv_x else 0:.1f}%（{lpv_x:.0f} LPV）· AN RM{an[0]:.0f}")
         # 12/03: owner keeps AN on every ad set except MY NEW VIDEO · News 1203 (「只拿掉 MY 新视频 9 组」)
         if name == "今天" and an_noan >= 3:
-            alerts.append(f"{lab} MY 新视频 1203 今天 Audience Network 花了 RM{an_noan:.0f}（你说要拿掉 AN 的 9 组）")
+            alerts.append(f"{lab} 新视频 1204 今天 Audience Network 花了 RM{an_noan:.0f}（你已拿掉 AN 的 9 组）")
     (lw, rw), (lt, rt) = rate["周四起"], rate["今天"]
     if lt >= 20 and lw and rw and (rt / lt) < 0.5 * (rw / lw):
         alerts.append(f"{lab} 今天落地页→报名 {rt / lt * 100:.1f}%（{lt:.0f} LPV→{rt:.0f}），不到周四起 {rw / lw * 100:.1f}% 的一半")
     hrs = defaultdict(lambda: [0.0, 0.0])
-    for r in g._get_all(acct + "/insights", {"fields": "campaign_name,spend,actions", "level": "ad", "limit": "500", "time_range": tr(TODAY, TODAY),
+    for r in g._get_all(acct + "/insights", {"fields": "campaign_id,campaign_name,spend,actions", "level": "ad", "limit": "500", "time_range": tr(TODAY, TODAY),
                                              "breakdowns": "hourly_stats_aggregated_by_advertiser_time_zone"}):
         h = int(r["hourly_stats_aggregated_by_advertiser_time_zone"][:2])
         hrs[h][0] += f(r, "spend"); hrs[h][1] += extract_results(r.get("actions"), tok(r))
