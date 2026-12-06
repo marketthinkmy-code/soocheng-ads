@@ -147,7 +147,7 @@ compliance:                              # ⛔ 永久禁跑名单 — owner 2026
     - "赚美金，一定要接美国客户"          # Video 1 — MY 5.0 第二支被拒（第一支 不选 forex 10/8）；全部副本 🚫 + ad 层 PAUSED
 
 spend_cap:                                         # owner 2026-11-19 起每期硬上限（RM6,000 硬规矩 → 11/24 RM6,250）；每期 owner 给新数字
-  cap_myr: 6250                                    # MY 5.0 + SG together — owner 12/02「RM6,250」（cycle 12/03 → 12/09 live）
+  cap_myr: 0                                       # 0 = off — owner 12/06「投放回去」+「取消上限到周三 15:00」（12/02 定的 RM6,250 在 12/06 11:00 碰线）
   start: "2026-12-03"                              # from 00:00 MYT (Thursday after the 12/02 live)
   end: "2026-12-09 15:00"                          # MYT — after this the cap does nothing (owner closes by hand on live day)
   buffer_myr: 50                                   # stop at RM6,200: Meta reports spend late + runs are 20 min apart
