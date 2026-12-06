@@ -183,6 +183,15 @@ if stc:
         alerts.append(f"周期花费 RM{total:,.0f} 已到关停线 RM{line:,.0f}")
     elif total >= 5000:
         alerts.append(f"周期花费 RM{total:,.0f} 已过 RM5,000")
+elif START <= TODAY:  # owner 12/06「取消上限到周三 15:00」: cap off (cap_myr 0) — still show cycle spend + where it heads
+    gg, total = graph_client(s_my), 0.0
+    for acct in ("act_2285351942292267", "act_893025326577600"):
+        for row in gg.account_insights(acct, level="account", fields="spend",
+                                       time_range={"since": START.isoformat(), "until": TODAY.isoformat()}):
+            total += float(row.get("spend") or 0)
+    hrs_left = max(0.0, (END - NOW).total_seconds() / 3600) if END else 0
+    print(f"F 日预算 RM{day:,}（MY {day_budget['MY']} / SG {day_budget['SG']}）· 周期花费 RM{total:,.0f}（{START:%m/%d} 起，无上限）"
+          + (f" · 到周三 15:00 约 RM{total + day * hrs_left / 24:,.0f}" if END else ""))
 print("\nALERTS:" + ("" if alerts else " 无"))
 for a in alerts:
     print(" - " + a)
