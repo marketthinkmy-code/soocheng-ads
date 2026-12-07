@@ -1126,6 +1126,39 @@ def test_live_my5_broad_cbo_1207_new_video_campaigns_use_rm80():
     assert by["b cpl 81"].should_pause is True and by["b cpl 81"].reason == _OVER
 
 
+def test_live_sg_travel_cbo_1207_new_video_campaigns_use_rm80():
+    """owner 2026-12-07「我 sg 也要」→「Travel | SG 28+」+「两个都建」: the two SG CBO tests
+    [SG] STOCKBLOOM | NEW VIDEO · Travel | 1-1-4 | 1207 and … | 1-1-5 | 1207 (pixel 2602956993413536 COMPLETE_REGISTRATION)
+    are judged at RM80 (min spend / zero-reg spend / CPL line) under the live SG config."""
+    from adbot.monitor_cpl import OVER_THRESHOLD as _OVER, ZERO_RESULTS as _ZERO
+    from adbot.settings import REPO_ROOT, load_settings
+    live = load_settings(REPO_ROOT / "config" / "config.sg.yaml")
+    settings = Settings(meta=MetaCfg(conversion_event=live.meta.conversion_event, custom_conversions=live.meta.custom_conversions),
+                        kpi=KpiCfg(cpl_threshold_myr=live.kpi.cpl_threshold_myr, cpl_min_spend_myr=live.kpi.cpl_min_spend_myr,
+                                   zero_lead_spend_myr=live.kpi.zero_lead_spend_myr, cpl_lookback="last_3d",
+                                   pause_zero_lead_after_spend=True, campaign_overrides=live.kpi.campaign_overrides))
+    campaigns = [{"id": "A", "name": "[SG] STOCKBLOOM | NEW VIDEO · Travel | 1-1-4 | 1207", "effective_status": "ACTIVE"},
+                 {"id": "B", "name": "[SG] STOCKBLOOM | NEW VIDEO · Travel | 1-1-5 | 1207", "effective_status": "ACTIVE"}]
+
+    def std_ad(ad_id):
+        return {"id": ad_id, "name": ad_id, "effective_status": "ACTIVE", "created_time": "2026-12-07",
+                "adset": {"promoted_object": {"pixel_id": "2602956993413536", "custom_event_type": "COMPLETE_REGISTRATION"}}}
+
+    tok = "offsite_conversion.fb_pixel_complete_registration"
+
+    def ins(spend, regs):
+        return {"spend": str(spend), "actions": [{"action_type": tok, "value": str(regs)}] if regs else []}
+
+    ads = {"A": [std_ad("a zero 79"), std_ad("a cpl 79")], "B": [std_ad("b zero 81"), std_ad("b cpl 81")]}
+    insights = {"a zero 79": ins(79, 0), "a cpl 79": ins(158, 2), "b zero 81": ins(81, 0), "b cpl 81": ins(162, 2)}
+    by = {d.name: d for d in evaluate_account(_FakeGraph(campaigns, ads, insights), settings)}
+    assert set(by) == set(insights)
+    assert by["a zero 79"].should_pause is False                                     # RM79 / 0: under RM80
+    assert by["a cpl 79"].should_pause is False                                      # CPL 79 ≤ 80
+    assert by["b zero 81"].should_pause is True and by["b zero 81"].reason == _ZERO
+    assert by["b cpl 81"].should_pause is True and by["b cpl 81"].reason == _OVER
+
+
 def test_live_sg_new_video_on_standard_complete_registration_uses_rm80():
     """owner 2026-12-04「MY SG 的全部都要重新建」: the SG rebuild (LIVE) [SG] STOCKBLOOM | NEW VIDEO · Broad | 1-9-1 | 1204 optimizes
     pixel 2602956993413536 COMPLETE_REGISTRATION like the owner's original ANDRO POOL 30+ 0922. With the live SG config the monitor
