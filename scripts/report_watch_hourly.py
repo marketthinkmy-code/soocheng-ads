@@ -116,8 +116,11 @@ for lab, cfg, cc, cc_new in ACCTS:
     if abs(meta_today - reg_today[lab]) >= 3:
         alerts.append(f"{lab} 今天 Meta 报名 {meta_today:.0f} vs 报名表广告报名 {reg_today[lab]}（差 ≥3，追踪可能有问题）")
     # B. every delivering ad, monitor's own verdict
-    live = g._get_all(acct + "/ads", {"fields": "name,effective_status,adset{id,name,daily_budget},campaign{id,name,daily_budget}",
+    live = g._get_all(acct + "/ads", {"fields": "name,status,effective_status,adset{id,name,status,daily_budget},campaign{id,name,status,daily_budget}",
                                       "limit": "500", "effective_status": LIVE})
+    # an ad in review shows PENDING_REVIEW / IN_PROCESS even when its campaign is PAUSED (12/07 SG Travel 1207) → not delivering
+    live = [a for a in live if a.get("status") == "ACTIVE" and (a.get("adset") or {}).get("status") == "ACTIVE"
+            and (a.get("campaign") or {}).get("status") == "ACTIVE"]
     live_ids = {a["id"] for a in live}
     carriers = {}
     for a in live:
