@@ -46,6 +46,13 @@ START = cpa.parse_date(s_my.spend_cap.start) or TODAY
 if START > TODAY:  # next cycle's cap is set but not open yet (e.g. Wed after the live) — read today only, no 400
     START = TODAY
 END = dt.datetime.strptime(s_my.spend_cap.end, "%Y-%m-%d %H:%M") if s_my.spend_cap.end else None
+# owner 12/09「不设上限」for the 12/10 → 12/16 15:00 live cycle: cap_myr stays 0, so the config window is stale (12/03–12/09).
+# While the cap is off, the report's cycle window follows the live cycle instead (Thursday 00:00 → Wednesday 15:00).
+NO_CAP_CYCLES = [(dt.date(2026, 12, 10), dt.datetime(2026, 12, 16, 15, 0))]
+if not s_my.spend_cap.cap_myr:
+    for c_start, c_end in NO_CAP_CYCLES:
+        if c_start <= TODAY <= c_end.date():
+            START, END = c_start, c_end
 print(f"现在 {NOW:%m-%d %H:%M} MYT · 只读 · 周期 {START:%m/%d} 起")
 
 # E. Register today
