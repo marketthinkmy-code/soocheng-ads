@@ -89,7 +89,7 @@ for name, aid, mode in ADS:
         assert not compliance.is_banned(n, banned) and "🚫" not in n, n
     assert a["effective_status"] not in ("DISAPPROVED", "WITH_ISSUES"), (name, a["effective_status"])
     vd = vdata(cr)
-    full = lambda c, v: v.get("video_id") and (v.get("message") or c.get("body")) and (v.get("title") or c.get("title"))
+    full = lambda c, v: v.get("video_id") and (v.get("message") or c.get("body"))   # SG 年纪大 has no headline (as on SG)
     if not full(cr, vd) and mode == "new":
         # SG creatives made from a post id carry no object_story_spec → same-name SG ad whose creative has video_data,
         # preferring the same post (effective_object_story_id) as the source.
@@ -106,12 +106,14 @@ for name, aid, mode in ADS:
         vd = vdata(cr)
         print(f"    ↳ {name}: 原素材没有视频资料，改用同名 ad {alt_ad} 的 creative {cr['id']}（同帖子 {cr.get('effective_object_story_id') == post}）")
     msg, title = vd.get("message") or cr.get("body") or "", vd.get("title") or cr.get("title") or ""
-    assert vd.get("video_id") and msg and title and cr.get("url_tags"), (name, cr["id"])
+    assert vd.get("video_id") and msg and cr.get("url_tags"), (name, cr["id"])
     if mode == "reuse":
         assert link_of(cr) == LINK, (name, link_of(cr))
     oss = {"page_id": (cr.get("object_story_spec") or {}).get("page_id"), "video_data": {
-        "video_id": vd["video_id"], "message": msg, "title": title,
+        "video_id": vd["video_id"], "message": msg,
         "call_to_action": {"type": "LEARN_MORE", "value": {"link": LINK}}}}
+    if title:
+        oss["video_data"]["title"] = title
     if (cr.get("object_story_spec") or {}).get("instagram_user_id"):
         oss["instagram_user_id"] = cr["object_story_spec"]["instagram_user_id"]
     for k in ("image_hash", "image_url"):
@@ -120,7 +122,7 @@ for name, aid, mode in ADS:
             break
     plan.append(dict(name=name, src=a, cr=cr, mode=mode, oss=oss, msg=msg, title=title))
     print(f"  {name}: 来源 {a['campaign']['name']} › {a['adset']['name']} · {a['name']} · ad {aid} · creative {cr['id']} · "
-          f"原链接 {link_of(cr) or '(读不到)'} · 标题「{title}」· video {vd['video_id']} · "
+          f"原链接 {link_of(cr) or '(读不到)'} · 标题「{title or '（原本无标题）'}」· video {vd['video_id']} · "
           + ("沿用原素材" if mode == "reuse" else f"新建素材，链接改 {LINK}"))
 
 at = T(g.get_object, AUD_TEMPLATE, "name,campaign{name},targeting")
