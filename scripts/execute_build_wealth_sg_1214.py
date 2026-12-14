@@ -89,6 +89,21 @@ for name, aid, mode in ADS:
         assert not compliance.is_banned(n, banned) and "🚫" not in n, n
     assert a["effective_status"] not in ("DISAPPROVED", "WITH_ISSUES"), (name, a["effective_status"])
     vd = vdata(cr)
+    if not vd.get("video_id") and mode == "new":
+        # SG creatives made from a post id carry no object_story_spec → same-name SG ad whose creative has video_data,
+        # preferring the same post (effective_object_story_id) as the source.
+        post = T(g.get_object, cr["id"], "effective_object_story_id").get("effective_object_story_id")
+        cands = []
+        for x in T(g._get_all, acct + "/ads", {"fields": "name,creative{id,effective_object_story_id}", "limit": "100"}):
+            if x["name"] != a["name"] or x["id"] == aid:
+                continue
+            c2 = T(g.get_object, x["creative"]["id"], "id,name,body,title,object_story_spec,url_tags,effective_object_story_id")
+            if vdata(c2).get("video_id") and c2.get("url_tags"):
+                cands.append((c2.get("effective_object_story_id") != post, x["id"], c2))
+        assert cands, (name, "no SG creative with video_data")
+        _, alt_ad, cr = sorted(cands, key=lambda t: (t[0], t[1]))[0]
+        vd = vdata(cr)
+        print(f"    ↳ {name}: 原素材没有视频资料，改用同名 ad {alt_ad} 的 creative {cr['id']}（同帖子 {cr.get('effective_object_story_id') == post}）")
     msg, title = vd.get("message") or cr.get("body") or "", vd.get("title") or cr.get("title") or ""
     assert vd.get("video_id") and msg and title and cr.get("url_tags"), (name, cr["id"])
     if mode == "reuse":
