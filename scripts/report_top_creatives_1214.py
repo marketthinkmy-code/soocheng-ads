@@ -33,6 +33,23 @@ s0 = load_settings(REPO_ROOT / "config" / "config.sg.yaml")
 sc = SheetsClient(s0.secrets.google_sa_json)
 
 
+def chunked_ins(g, path, a, b, fields):
+    """Sum ad-level insights over 7-day chunks, small pages (MY account 400s on one big call, 12/14)."""
+    out = {}
+    d = a
+    while d <= b:
+        e = min(d + dt.timedelta(days=6), b)
+        for r in g._get_all(path + "/insights", {"level": "ad", "time_range": tr(d, e), "fields": fields, "limit": "100"}):
+            o = out.setdefault(r["ad_id"], {"ad_id": r["ad_id"], "spend": 0.0, "actions": {}})
+            o["spend"] += float(r.get("spend") or 0)
+            for x in r.get("actions") or []:
+                o["actions"][x["action_type"]] = o["actions"].get(x["action_type"], 0.0) + float(x.get("value") or 0)
+        d = e + dt.timedelta(days=1)
+    for o in out.values():
+        o["actions"] = [{"action_type": k, "value": v} for k, v in o["actions"].items()]
+    return out
+
+
 def table(tab, must):
     v = sc.read_tab(s0.cpa.spreadsheet_id, tab)
     hi = next(i for i, r in enumerate(v[:10]) if must in r)
@@ -51,10 +68,9 @@ for label, cfg, code in (("MY", "config.my5.yaml", "1048291251556714"), ("SG", "
     s = load_settings(REPO_ROOT / "config" / cfg)
     g = graph_client(s)
     toks = (f"offsite_conversion.custom.{code}", "offsite_conversion.fb_pixel_complete_registration")
-    ins = {r["ad_id"]: r for r in g._get_all(s.meta.account_path + "/insights", {"level": "ad", "time_range": tr(U0, TODAY),
-                                                                                 "fields": "ad_id,spend,actions", "limit": "500"})}
+    ins = chunked_ins(g, s.meta.account_path, U0, TODAY, "ad_id,spend,actions")
     for a in g._get_all(s.meta.account_path + "/ads", {"fields": "name,effective_status,created_time,adset{name},campaign{name},"
-                                                                  "creative{effective_object_story_id,object_story_id}", "limit": "500"}):
+                                                                  "creative{effective_object_story_id,object_story_id}", "limit": "100"}):
         c = cre(a["name"])
         if not c:
             continue
@@ -66,9 +82,9 @@ for label, cfg, code in (("MY", "config.my5.yaml", "1048291251556714"), ("SG", "
                    banned=compliance.is_banned(a["name"], s.compliance.banned_creatives) or "🚫" in a["name"])
         pos[a["id"]] = rec
         lix[(_mkey(a["campaign"]["name"]), _mkey(a["adset"]["name"]), loose(a["name"]))] = a["id"]
-    for r in g._get_all(s.meta.account_path + "/insights", {"level": "ad", "time_range": tr(C0, C1), "fields": "ad_id,spend", "limit": "500"}):
-        if r["ad_id"] in pos:
-            pos[r["ad_id"]]["sp_c"] = float(r.get("spend") or 0)
+    for aid, r in chunked_ins(g, s.meta.account_path, C0, C1, "ad_id,spend").items():
+        if aid in pos:
+            pos[aid]["sp_c"] = float(r.get("spend") or 0)
 
 find = lambda r: lix.get((_mkey(cpa.norm(r.get("UTM Campaign"))), _mkey(cpa.norm(r.get("UTM Ads Set"))), loose(r.get(ad_col))))
 regs_by = defaultdict(list)
