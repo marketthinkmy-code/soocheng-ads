@@ -89,7 +89,8 @@ for name, aid, mode in ADS:
         assert not compliance.is_banned(n, banned) and "🚫" not in n, n
     assert a["effective_status"] not in ("DISAPPROVED", "WITH_ISSUES"), (name, a["effective_status"])
     vd = vdata(cr)
-    if not vd.get("video_id") and mode == "new":
+    full = lambda c, v: v.get("video_id") and (v.get("message") or c.get("body")) and (v.get("title") or c.get("title"))
+    if not full(cr, vd) and mode == "new":
         # SG creatives made from a post id carry no object_story_spec → same-name SG ad whose creative has video_data,
         # preferring the same post (effective_object_story_id) as the source.
         post = T(g.get_object, cr["id"], "effective_object_story_id").get("effective_object_story_id")
@@ -98,7 +99,7 @@ for name, aid, mode in ADS:
             if x["name"] != a["name"] or x["id"] == aid:
                 continue
             c2 = T(g.get_object, x["creative"]["id"], "id,name,body,title,object_story_spec,url_tags,effective_object_story_id")
-            if vdata(c2).get("video_id") and c2.get("url_tags"):
+            if full(c2, vdata(c2)) and c2.get("url_tags"):
                 cands.append((c2.get("effective_object_story_id") != post, x["id"], c2))
         assert cands, (name, "no SG creative with video_data")
         _, alt_ad, cr = sorted(cands, key=lambda t: (t[0], t[1]))[0]
