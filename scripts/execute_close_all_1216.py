@@ -60,7 +60,7 @@ elif now.date() != DAY:
 elif not (time_hit or spend_hit):
     print(f"\n⏸ 还没到 15:00 → 这次不关")
 else:
-    why = "已过 15:00" if time_hit else f"周期花费 RM{total:,.0f} 到 RM10,000"
+    why = "已过 15:00"
     print(f"\n▶ {why} → 在 campaign 层关 {len(plan)} 个")
     for lab, g, r in plan:
         g.update_status(r["id"], "PAUSED")
