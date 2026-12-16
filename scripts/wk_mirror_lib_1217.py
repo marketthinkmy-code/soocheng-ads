@@ -154,6 +154,8 @@ def run(cfg: str, sources: list[str], tpl_adset: str, tpl_ad: str, conv: str, la
                       special_ad_categories=list(s.meta.special_ad_categories or []), buying_type="AUCTION")
             if c["cbo"]:
                 kw.update(daily_budget=CBO_BUDGET, bid_strategy="LOWEST_COST_WITHOUT_CAP")
+            else:
+                kw.update(is_adset_budget_sharing_enabled=False)   # Meta requires it for ABO (run 49754917316)
             cid = T(g.create_campaign, acct, **kw)["id"]
             print(f"\n  + «{c['name']}» campaign {cid}")
             time.sleep(4)
