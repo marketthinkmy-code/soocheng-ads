@@ -21,6 +21,7 @@ import re
 import time
 
 from adbot import compliance
+from adbot.clients.graph import _encode
 from adbot.commands import graph_client
 from adbot.settings import REPO_ROOT, load_settings
 
@@ -88,7 +89,7 @@ def run(cfg: str, sources: list[str], tpl_adset: str, tpl_ad: str, conv: str, la
 
     plan = []
     for scid in sources:
-        sc = T(g.get_object, scid, "name,objective,daily_budget,bid_strategy")
+        sc = T(g.get_object, scid, "name,objective,daily_budget,bid_strategy,special_ad_categories,special_ad_category_country")
         assert not sc["name"].lower().startswith("(webinarkit)"), sc["name"]
         sets = T(g._get_all, scid + "/adsets", {"fields": "name,status,effective_status,targeting,bid_strategy,daily_budget", "limit": "50"})
         sets = [x for x in sets if x["effective_status"] not in ("DELETED", "ARCHIVED")]
@@ -125,7 +126,8 @@ def run(cfg: str, sources: list[str], tpl_adset: str, tpl_ad: str, conv: str, la
         cname = new_name(sc["name"], len(rows), nads)
         plan.append(dict(src=sc, name=cname, cbo=cbo, sets=rows))
         print(f"\n  ▶ «{cname}» ← «{sc['name']}» · campaign {scid} · "
-              + (f"CBO RM{CBO_BUDGET // 100}" if cbo else f"ABO · 每个 ad set RM{ABO_BUDGET // 100}") + " · PAUSED")
+              + (f"CBO RM{CBO_BUDGET // 100}" if cbo else f"ABO · 每个 ad set RM{ABO_BUDGET // 100}") + " · PAUSED"
+              + f" · 特殊类别 {sc.get('special_ad_categories')} / 国家 {sc.get('special_ad_category_country')}")
         for r in rows:
             t = r["targeting"]
             fs = t.get("flexible_spec") or []
@@ -147,11 +149,17 @@ def run(cfg: str, sources: list[str], tpl_adset: str, tpl_ad: str, conv: str, la
     existing = {c["name"]: c for c in T(g._get_all, acct + "/campaigns", {"fields": "name,status", "limit": "500"})}
     all_cr = T(g._get_all, acct + "/adcreatives", {"fields": "id,name,object_story_spec", "limit": "200"})
     for c in plan:
+        sac = c["src"].get("special_ad_categories") or list(s.meta.special_ad_categories or [])
+        sacc = c["src"].get("special_ad_category_country") or []
         if c["name"] in existing:
             cid = existing[c["name"]]["id"]; print(f"\n  = «{c['name']}» 已存在 {cid}")
+            if sacc:  # run 49764461531: SG campaign was created without the special-ad-category country → ad set refused
+                T(g._request, "POST", cid, data=_encode({"special_ad_category_country": sacc}))
         else:
             kw = dict(name=c["name"], objective=c["src"].get("objective") or "OUTCOME_SALES", status="PAUSED",
-                      special_ad_categories=list(s.meta.special_ad_categories or []), buying_type="AUCTION")
+                      special_ad_categories=sac, buying_type="AUCTION")
+            if sacc:
+                kw["special_ad_category_country"] = sacc
             if c["cbo"]:
                 kw.update(daily_budget=CBO_BUDGET, bid_strategy="LOWEST_COST_WITHOUT_CAP")
             else:
