@@ -149,12 +149,18 @@ def run(cfg: str, sources: list[str], tpl_adset: str, tpl_ad: str, conv: str, la
     existing = {c["name"]: c for c in T(g._get_all, acct + "/campaigns", {"fields": "name,status", "limit": "500"})}
     all_cr = T(g._get_all, acct + "/adcreatives", {"fields": "id,name,object_story_spec", "limit": "200"})
     for c in plan:
-        sac = c["src"].get("special_ad_categories") or list(s.meta.special_ad_categories or [])
-        sacc = c["src"].get("special_ad_category_country") or []
+        # 一模一样: the source's special ad categories as-is (the live-cycle sources have none). Runs 49757197456 / 49764461531
+        # wrongly fell back to the config's FINANCIAL_PRODUCTS_SERVICES → MY campaign got country MY, SG ad set was refused.
+        sac = list(c["src"].get("special_ad_categories") or [])
+        sacc = list(c["src"].get("special_ad_category_country") or [])
         if c["name"] in existing:
             cid = existing[c["name"]]["id"]; print(f"\n  = «{c['name']}» 已存在 {cid}")
-            if sacc:  # run 49764461531: SG campaign was created without the special-ad-category country → ad set refused
-                T(g._request, "POST", cid, data=_encode({"special_ad_category_country": sacc}))
+            cur = T(g.get_object, cid, "special_ad_categories,special_ad_category_country")
+            if sorted(cur.get("special_ad_categories") or []) != sorted(sac) or sorted(cur.get("special_ad_category_country") or []) != sorted(sacc):
+                T(g._request, "POST", cid, data=_encode({"special_ad_categories": sac, "special_ad_category_country": sacc}))
+                cur = T(g.get_object, cid, "special_ad_categories,special_ad_category_country")
+                print(f"    特殊类别改回跟来源一样 → {cur.get('special_ad_categories')} / {cur.get('special_ad_category_country')}")
+                assert sorted(cur.get("special_ad_categories") or []) == sorted(sac), cur
         else:
             kw = dict(name=c["name"], objective=c["src"].get("objective") or "OUTCOME_SALES", status="PAUSED",
                       special_ad_categories=sac, buying_type="AUCTION")
