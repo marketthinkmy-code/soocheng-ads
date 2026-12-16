@@ -910,10 +910,10 @@ def test_cpa_rescue_has_a_ceiling_at_rescue_max_x():
     assert by0["cpl100"].should_pause is False and by0["cpl100"].reason == cpa.CPL_RESCUED
 
 
-def test_live_configs_cap_is_off_for_the_rest_of_the_dec09_cycle():
-    """owner 2026-12-06「投放回去」+ AskUserQuestion「取消上限到周三 15:00」: the RM6,250 cap (12/02) was hit 12/06 11:00
-    and CAP-PAUSED everything. Both live configs now have the cap off (cap_myr 0): from 12/06 through the Wed 12/09
-    15:00 live the monitor never reads cycle spend and never CAP-PAUSEs — only the CPL / CPA rules remain."""
+def test_live_configs_cap_window_is_the_dec23_cycle():
+    """owner 2026-12-16「预算 max RM6,250」: both live configs cap MY 5.0 + SG at RM6,250 (stop RM6,200)
+    from Thu 12/17 00:00 MYT to the Wed 12/23 15:00 Webinarkit replay — closed before and after, summed over
+    both accounts. Spend before 12/17 (the 12/10–12/16 live cycle) must not count: the window starts 12/17."""
     from adbot.monitor_cpl import spend_cap_status
     from adbot.settings import REPO_ROOT, load_settings
 
@@ -923,14 +923,19 @@ def test_live_configs_cap_is_off_for_the_rest_of_the_dec09_cycle():
 
         def account_insights(self, acct, *, level, fields, time_range=None, date_preset=None):
             self.calls.append((acct, time_range))
-            return [{"spend": "99999"}]
+            return [{"spend": {"act_2285351942292267": "4000", "act_893025326577600": "2210"}[acct]}]
 
     for cfg in ("config.my5.yaml", "config.sg.yaml"):
         s = load_settings(REPO_ROOT / "config" / cfg)
-        assert s.spend_cap.cap_myr == 0
-        for t in (dt.datetime(2026, 12, 6, 17, 30), dt.datetime(2026, 12, 7, 12, 0), dt.datetime(2026, 12, 9, 14, 59)):
-            g = _G()
-            assert spend_cap_status(g, s, t) is None and g.calls == []   # off: no spend read, no stop line
+        assert s.spend_cap.cap_myr == 6250 and s.spend_cap.buffer_myr == 50
+        g = _G()
+        assert spend_cap_status(g, s, dt.datetime(2026, 12, 16, 22, 0)) is None and g.calls == []     # tonight: no cap yet
+        assert spend_cap_status(g, s, dt.datetime(2026, 12, 16, 23, 59)) is None and g.calls == []    # before Thu 00:00
+        assert spend_cap_status(g, s, dt.datetime(2026, 12, 17, 0, 0)) == (6210.0, 6200.0)          # open: both accounts summed
+        assert {a for a, _ in g.calls} == {"act_2285351942292267", "act_893025326577600"}
+        assert all(tr["since"] == "2026-12-17" for _, tr in g.calls)                               # old cycle's spend not counted
+        assert spend_cap_status(_G(), s, dt.datetime(2026, 12, 23, 14, 59)) is not None              # still open Wed morning
+        assert spend_cap_status(_G(), s, dt.datetime(2026, 12, 23, 15, 0)) is None                    # replay day 15:00: off
 
 
 def test_live_my5_cpa_hold_broad_my_yongwode_through_dec02(monkeypatch):
