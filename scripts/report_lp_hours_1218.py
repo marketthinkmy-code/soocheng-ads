@@ -47,11 +47,11 @@ for lab, cfg, cc in (("MY", "config.my5.yaml", "1048291251556714"), ("SG", "conf
             a, b = ty.get(h, [0, 0, 0]), tt.get(h, [0, 0, 0])
             if not any(a) and not any(b):
                 continue
-            print(f"  {h:02d} 时 | 12/17 {line(*a)} || 12/18 {line(*b)}")
+            print(f"  {h:02d} 时 | {yday:%m/%d} {line(*a)} || {today:%m/%d} {line(*b)}")
         for lo, hi in ((0, 12), (12, 17), (17, 24)):
             A = [sum(v[i] for k, v in ty.items() if lo <= k < hi) for i in range(3)]
             B = [sum(v[i] for k, v in tt.items() if lo <= k < hi) for i in range(3)]
-            print(f"  {lo:02d}–{hi:02d} 时合计 | 12/17 {line(*A)} || 12/18 {line(*B)}")
+            print(f"  {lo:02d}–{hi:02d} 时合计 | {yday:%m/%d} {line(*A)} || {today:%m/%d} {line(*B)}")
         A = [sum(v[i] for v in ty.values()) for i in range(3)]; B = [sum(v[i] for v in tt.values()) for i in range(3)]
-        print(f"  全天 | 12/17 {line(*A)} || 12/18 到现在 {line(*B)}")
+        print(f"  全天 | {yday:%m/%d} {line(*A)} || {today:%m/%d} 到现在 {line(*B)}")
 print("\nLP HOURS 1218 DONE (read-only)")
