@@ -2,7 +2,7 @@
 """owner 2026-12-21 ~21:5x AskUserQuestion「15:00 全关（推荐）」(12/23 Webinarkit replay). Copy of execute_close_all_1216.py; RM6,200 cap is the monitor's job (PR #107), this script only does the 15:00 time rule.
 Closes, at the CAMPAIGN layer only, every campaign whose own status is ACTIVE in BOTH accounts (MY 5.0 + SG) as soon as
 EITHER condition holds:
-  it is 12/23 15:00 MYT or later (cycle spend 12/10 00:00 → now is printed for the record only).
+  it is 12/23 15:00 MYT or later (cycle spend 12/17 00:00 → now is printed for the record only).
 Ad sets / ads are never touched (same as the monitor's CAP-PAUSE) so the owner can reopen the campaigns himself next cycle.
 Refuses to write on any other day (a late scheduled run on 12/24+ must not close a campaign the owner reopened).
 Reads back every campaign (PAUSED) and every ad in both accounts that is still actually delivering (expected 0).
