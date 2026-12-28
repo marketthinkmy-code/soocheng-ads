@@ -131,7 +131,7 @@ for n, n60, _, c, xs, sp in sorted(rows, reverse=True):
         continue
     cc = Counter(x["c"] for x in xs)
     print(f"  {c:<26} 成交 {n:>2}（MY {cc['MY']} / SG {cc['SG']}）· 60天 {n60} · 最后 {max((x['d'] for x in xs), default=None) or '—'}"
-          f" · 花费 MY {spend_c[('MY', c)]:,.0f} / SG {spend_c[('SG', c)]:,.0f} · CPA {('RM%,.0f' % (sp / n)) if n else '—'}")
+          f" · 花费 MY {spend_c[('MY', c)]:,.0f} / SG {spend_c[('SG', c)]:,.0f} · CPA {f'RM{sp / n:,.0f}' if n else '—'}")
 print("\n=== A2 受众（10/29 起，经广告成交）===")
 ba = defaultdict(list)
 for x in sales:
@@ -140,7 +140,7 @@ for k in sorted(set(ba) | set(spend_a), key=lambda k: (-len(ba.get(k, [])), -spe
     xs = ba.get(k, [])
     if not xs and spend_a[k] < 300:
         continue
-    print(f"  {k[0]} {k[1]:<16} 成交 {len(xs):>2} · 60天 {sum(x['d'] >= R60 for x in xs)} · 花费 RM{spend_a[k]:,.0f} · CPA {('RM%,.0f' % (spend_a[k] / len(xs))) if xs else '—'}")
+    print(f"  {k[0]} {k[1]:<16} 成交 {len(xs):>2} · 60天 {sum(x['d'] >= R60 for x in xs)} · 花费 RM{spend_a[k]:,.0f} · CPA {f'RM{spend_a[k] / len(xs):,.0f}' if xs else '—'}")
 print("\n=== A3 每笔经广告成交（日期 · 账户 · 场次 · campaign › ad set · ad）===")
 for x in sorted(sales, key=lambda x: x["d"]):
     print(f"  {x['d']:%m/%d} {x['c']} {x['src'][:22]:<22} {x['camp']} › {x['aset']} · {x['ad']}")
